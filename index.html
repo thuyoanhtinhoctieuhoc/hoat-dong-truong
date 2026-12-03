@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoạt động Trường Tiểu học Chi Lăng</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap">
+<style>
+:root{--blue:#1F4E8C;--dark:#1B2A41;--cream:#FFFBF2;--line:#E6DFCF;--muted:#3B4A63;--yellow:#FFC93C}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Be Vietnam Pro',sans-serif;background:var(--cream);color:var(--dark);line-height:1.6}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+header{background:var(--blue);color:#fff}
+.wrap{max-width:1100px;margin:0 auto;padding:0 24px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:16px 24px}
+header a{color:#fff;text-decoration:none;padding:10px 12px;font-weight:500}
+.brand{font-size:20px;font-weight:800}
+.sub{font-size:14px;opacity:.9}
+main{padding:32px 0 64px;min-height:70vh}
+h1{font-size:36px;line-height:1.2;margin:0 0 8px;color:var(--blue)}
+h2{font-size:22px;margin:0 0 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.tabs button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--blue);background:#fff;color:var(--blue);font:inherit;font-weight:500;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--blue);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:24px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card .ph{height:170px;background:#DCE8F7;display:flex;align-items:center;justify-content:center;color:var(--blue);font-size:14px}
+.card img{width:100%;height:170px;object-fit:cover;display:block}
+.card .b{padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.card h3{margin:0;font-size:18px;line-height:1.35}
+.card h3 a{color:var(--dark);text-decoration:none}
+.cat{font-size:13px;font-weight:700;color:var(--blue)}
+.meta{font-size:13px;color:#4A5568}
+.post{max-width:760px}
+.post img{max-width:100%;border-radius:12px}
+.post p{font-size:17px}
+form,.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:14px;max-width:640px}
+label{font-size:14px;font-weight:500;display:flex;flex-direction:column;gap:6px}
+input,select,textarea{font:inherit;border:1px solid #8A94A6;border-radius:8px;padding:10px 12px;min-height:44px;background:#fff}
+.btn{min-height:44px;padding:0 20px;border-radius:10px;border:0;background:var(--blue);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.btn.alt{background:#fff;color:var(--blue);border:2px solid var(--blue)}
+.btn.del{background:#fff;color:#9B1C1C;border:2px solid #9B1C1C}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.list .item{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.msg{font-size:14px;min-height:20px}
+.err{color:#9B1C1C}
+footer{background:var(--dark);color:#fff;padding:24px 0;font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div><div class="brand">Trường Tiểu học A Chi Lăng</div><div class="sub">Cổng thông tin hoạt động nhà trường</div></div>
+<nav><a href="#">Trang chủ</a><a href="#admin">Quản trị</a></nav>
+</div></header>
+<main><div class="wrap" id="app"></div></main>
+<footer><div class="wrap">Trường Tiểu học A Chi Lăng, An Giang</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ====== CẤU HÌNH: dán thông tin từ Supabase (Project Settings > API) ======
+const SUPABASE_URL = "https://mkhshgpoaegkvhxllgbm.supabase.co";
+const SUPABASE_KEY = "sb_publishable_bB3Es8sMLnYQaWnZM3BTcQ_EJa3Lyuu";
+// =========================================================================
+const CATS = ["Hoạt động chuyên môn","Phong trào Đội","Hoạt động ngoại khóa","Thông báo"];
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const app = document.getElementById("app");
+
+function h(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  for (const k in (attrs||{})) {
+    if (k === "class") e.className = attrs[k];
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  }
+  kids.flat().filter(x => x != null && x !== false).forEach(x => e.append(x));
+  return e;
+}
+const fmt = d => d ? new Date(d).toLocaleDateString("vi-VN") : "";
+const show = (...n) => { app.replaceChildren(...n); window.scrollTo(0,0); };
+
+async function route(){
+  const hash = location.hash;
+  if (hash === "#admin") return adminView();
+  if (hash.startsWith("#bai/")) return postView(hash.slice(5));
+  return homeView();
+}
+window.addEventListener("hashchange", route);
+
+async function homeView(){
+  show(h("p", {}, "Đang tải bài viết..."));
+  const { data, error } = await sb.from("posts").select("*").order("published_at", {ascending:false});
+  if (error) return show(h("p", {class:"err"}, "Không tải được bài viết. Kiểm tra lại cấu hình Supabase."),
+                         h("p", {class:"meta"}, "Chi tiết lỗi: " + (error.message || "") + " " + (error.code || "")));
+  let current = "Tất cả";
+  const grid = h("div", {class:"grid"});
+  const tabs = h("div", {class:"tabs", role:"group", "aria-label":"Lọc theo chuyên mục"});
+  function draw(){
+    tabs.replaceChildren(...["Tất cả", ...CATS].map(c =>
+      h("button", {"aria-pressed": String(c === current), onclick: () => { current = c; draw(); }}, c)));
+    const items = data.filter(p => current === "Tất cả" || p.category === current);
+    grid.replaceChildren(...(items.length ? items.map(card) : [h("p", {}, "Chưa có bài viết trong chuyên mục này.")]));
+  }
+  draw();
+  show(h("h1", {}, "Hoạt động nhà trường"),
+       h("p", {class:"sub", style:"color:#3B4A63"}, "Cập nhật hoạt động dạy và học, phong trào và sự kiện của nhà trường."),
+       tabs, grid);
+}
+function card(p){
+  return h("article", {class:"card"},
+    p.image_url ? h("img", {src:p.image_url, alt:"", loading:"lazy"}) : h("div", {class:"ph"}, "Chưa có ảnh"),
+    h("div", {class:"b"},
+      h("span", {class:"cat"}, p.category),
+      h("h3", {}, h("a", {href:"#bai/" + p.id}, p.title)),
+      h("p", {style:"margin:0;color:#3B4A63;font-size:15px"}, p.summary),
+      h("span", {class:"meta"}, fmt(p.published_at))));
+}
+async function postView(id){
+  show(h("p", {}, "Đang tải..."));
+  const { data, error } = await sb.from("posts").select("*").eq("id", id).single();
+  if (error || !data) return show(h("p", {}, "Không tìm thấy bài viết. "), h("a", {href:"#"}, "Về trang chủ"));
+  show(h("div", {class:"post"},
+    h("a", {href:"#"}, "Về trang chủ"),
+    h("p", {class:"cat", style:"margin-top:20px"}, data.category),
+    h("h1", {}, data.title),
+    h("p", {class:"meta"}, fmt(data.published_at)),
+    data.image_url && h("img", {src:data.image_url, alt:""}),
+    (data.content || "").split("\n").filter(Boolean).map(t => h("p", {}, t))));
+}
+
+async function adminView(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if (!session) return loginView();
+  let editing = null;
+  const msg = h("div", {class:"msg", "aria-live":"polite"});
+  const f = {
+    title: h("input", {required:"", id:"f-title"}),
+    cat: h("select", {id:"f-cat"}, CATS.map(c => h("option", {}, c))),
+    date: h("input", {type:"date", id:"f-date", required:""}),
+    summary: h("textarea", {rows:"2", id:"f-sum"}),
+    content: h("textarea", {rows:"8", id:"f-con"}),
+    file: h("input", {type:"file", accept:"image/*", id:"f-img"})
+  };
+  f.date.value = new Date().toISOString().slice(0,10);
+  const heading = h("h2", {}, "Viết bài mới");
+  const list = h("div", {class:"list"});
+  const form = h("form", {onsubmit: save},
+    heading,
+    h("label", {}, "Tiêu đề", f.title),
+    h("label", {}, "Chuyên mục", f.cat),
+    h("label", {}, "Ngày đăng", f.date),
+    h("label", {}, "Tóm tắt", f.summary),
+    h("label", {}, "Nội dung (xuống dòng để tách đoạn)", f.content),
+    h("label", {}, "Ảnh minh họa (không bắt buộc)", f.file),
+    h("div", {class:"row"},
+      h("button", {class:"btn", type:"submit"}, "Đăng bài"),
+      h("button", {class:"btn alt", type:"button", onclick: reset}, "Làm mới biểu mẫu")),
+    msg);
+  async function save(e){
+    e.preventDefault();
+    msg.className = "msg"; msg.textContent = "Đang lưu...";
+    const row = { title:f.title.value, category:f.cat.value, published_at:f.date.value,
+                  summary:f.summary.value, content:f.content.value };
+    const file = f.file.files[0];
+    if (file) {
+      const path = Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_");
+      const up = await sb.storage.from("images").upload(path, file);
+      if (up.error) { msg.className = "msg err"; msg.textContent = "Không tải được ảnh: " + up.error.message; return; }
+      row.image_url = sb.storage.from("images").getPublicUrl(path).data.publicUrl;
+    }
+    const res = editing ? await sb.from("posts").update(row).eq("id", editing) : await sb.from("posts").insert(row);
+    if (res.error) { msg.className = "msg err"; msg.textContent = "Lưu không thành công: " + res.error.message; return; }
+    msg.textContent = editing ? "Đã lưu thay đổi." : "Đã đăng bài.";
+    reset(true); loadList();
+  }
+  function reset(keep){
+    editing = null; form.reset(); f.date.value = new Date().toISOString().slice(0,10);
+    heading.textContent = "Viết bài mới"; if (keep !== true) msg.textContent = "";
+  }
+  async function loadList(){
+    const { data } = await sb.from("posts").select("*").order("published_at", {ascending:false});
+    list.replaceChildren(...(data || []).map(p => h("div", {class:"item"},
+      h("span", {}, p.title, h("span", {class:"meta"}, " (" + fmt(p.published_at) + ")")),
+      h("span", {class:"row"},
+        h("button", {class:"btn alt", onclick: () => {
+          editing = p.id; heading.textContent = "Sửa bài viết";
+          f.title.value = p.title; f.cat.value = p.category; f.date.value = p.published_at;
+          f.summary.value = p.summary || ""; f.content.value = p.content || ""; window.scrollTo(0,0);
+        }}, "Sửa"),
+        h("button", {class:"btn del", onclick: async () => {
+          if (!confirm("Xóa bài \"" + p.title + "\"?")) return;
+          await sb.from("posts").delete().eq("id", p.id); loadList();
+        }}, "Xóa")))));
+  }
+  show(h("div", {class:"row", style:"justify-content:space-between;margin-bottom:16px"},
+          h("h1", {style:"margin:0"}, "Quản trị"),
+          h("button", {class:"btn alt", onclick: async () => { await sb.auth.signOut(); route(); }}, "Đăng xuất")),
+       form,
+       h("div", {class:"panel", style:"margin-top:24px;max-width:none"}, h("h2", {}, "Bài viết đã đăng"), list));
+  loadList();
+}
+function loginView(){
+  const msg = h("div", {class:"msg err", "aria-live":"polite"});
+  const email = h("input", {type:"email", required:"", id:"l-mail", autocomplete:"username"});
+  const pass = h("input", {type:"password", required:"", id:"l-pass", autocomplete:"current-password"});
+  show(h("h1", {}, "Đăng nhập quản trị"),
+    h("form", {onsubmit: async e => {
+      e.preventDefault(); msg.textContent = "Đang đăng nhập...";
+      const { error } = await sb.auth.signInWithPassword({ email: email.value, password: pass.value });
+      if (error) msg.textContent = "Không đăng nhập được. Chi tiết lỗi: " + error.message; else route();
+    }}, h("label", {}, "Email quản trị", email), h("label", {}, "Mật khẩu", pass),
+       h("button", {class:"btn", type:"submit"}, "Đăng nhập"), msg));
+}
+route();
+</script>
+</body>
+</html>
