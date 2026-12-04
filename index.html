@@ -53,12 +53,12 @@ footer{background:var(--dark);color:#fff;padding:24px 0;font-size:14px}
 </head>
 <body>
 <header><div class="wrap">
-<div class="brandrow"><img class="logo" src="logo.png" alt="Logo Trường Tiểu học Chi Lăng" onerror="this.style.display='none'"><div><div class="brand">TRƯỜNG TIỂU HỌC CHI LĂNG</div><div class="sub">Cổng thông tin hoạt động nhà trường</div></div></div>
-<nav><a href="#">Trang chủ</a><a href="#admin">Quản trị</a></nav>
+<div class="brandrow"><img class="logo" src="logo.png" alt="Logo TRƯỜNG TIỂU HỌC CHI LĂNG" onerror="this.style.display='none'"><div><div class="brand">TRƯỜNG TIỂU HỌC CHI LĂNG</div><div class="sub">Cổng thông tin hoạt động nhà trường</div></div></div>
+<nav><a href="#">Trang chủ</a><a href="#tro-choi">Trò chơi</a><a href="#admin">Quản trị</a></nav>
 </div></header>
 <img id="banner" class="banner" alt="Ảnh Trường Tiểu học Chi Lăng">
 <main><div class="wrap" id="app"></div></main>
-<footer><div class="wrap">TRƯỜNG TIỂU HỌC CHI LĂNG, An Giang</div></footer>
+<footer><div class="wrap">TRƯỜNG TIỂU HỌC CHI LĂNG, AN GIANG</div></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -97,6 +97,8 @@ applySettings();
 async function route(){
   const hash = location.hash;
   if (hash === "#admin") return adminView();
+  if (hash === "#tro-choi") return gamesView();
+  if (hash.startsWith("#choi/")) return playView(hash.slice(6));
   if (hash.startsWith("#bai/")) return postView(hash.slice(5));
   return homeView();
 }
@@ -141,6 +143,43 @@ async function postView(id){
     h("p", {class:"meta"}, fmt(data.published_at)),
     data.image_url && h("img", {src:data.image_url, alt:""}),
     (data.content || "").split("\n").filter(Boolean).map(t => h("p", {}, t))));
+}
+
+const GRADES = ["Lớp 1","Lớp 2","Lớp 3","Lớp 4","Lớp 5","Chung"];
+async function gamesView(){
+  show(h("p", {}, "Đang tải..."));
+  const { data, error } = await sb.from("games").select("id,title,grade,description").order("created_at", {ascending:false});
+  if (error) return show(h("p", {class:"err"}, "Không tải được danh sách trò chơi."), h("p", {class:"meta"}, "Chi tiết lỗi: " + error.message));
+  let cur = "Tất cả";
+  const grid = h("div", {class:"grid"});
+  const tabs = h("div", {class:"tabs", role:"group", "aria-label":"Lọc theo lớp"});
+  function draw(){
+    tabs.replaceChildren(...["Tất cả", ...GRADES].map(c =>
+      h("button", {"aria-pressed": String(c === cur), onclick: () => { cur = c; draw(); }}, c)));
+    const items = data.filter(x => cur === "Tất cả" || x.grade === cur);
+    grid.replaceChildren(...(items.length ? items.map(x =>
+      h("article", {class:"card"}, h("div", {class:"b"},
+        h("span", {class:"cat"}, x.grade),
+        h("h3", {}, h("a", {href:"#choi/" + x.id}, x.title)),
+        h("p", {style:"margin:0;color:#3B4A63;font-size:15px"}, x.description || ""),
+        h("a", {class:"btn", href:"#choi/" + x.id, style:"display:inline-flex;align-items:center;text-decoration:none;align-self:flex-start;margin-top:6px"}, "Chơi ngay")))
+    ) : [h("p", {}, "Chưa có trò chơi hoặc bài tập nào.")]));
+  }
+  draw();
+  show(h("h1", {}, "Trò chơi và bài tập"),
+       h("p", {style:"color:#3B4A63"}, "Chọn lớp, bấm Chơi ngay để làm bài trực tiếp trên trang."), tabs, grid);
+}
+async function playView(id){
+  show(h("p", {}, "Đang tải trò chơi..."));
+  const { data, error } = await sb.from("games").select("id,title,grade,html").eq("id", id).single();
+  if (error || !data) return show(h("p", {}, "Không tìm thấy trò chơi. "), h("a", {href:"#tro-choi"}, "Về danh sách"));
+  const frame = h("iframe", {title: data.title, sandbox:"allow-scripts allow-modals allow-pointer-lock",
+    allow:"fullscreen; autoplay", style:"width:100%;height:78vh;min-height:420px;border:2px solid var(--line);border-radius:12px;background:#fff"});
+  frame.srcdoc = data.html;
+  show(h("div", {class:"row", style:"justify-content:space-between;margin-bottom:12px"},
+          h("a", {href:"#tro-choi"}, "Về danh sách trò chơi"),
+          h("button", {class:"btn alt", type:"button", onclick: () => { if (frame.requestFullscreen) frame.requestFullscreen(); }}, "Toàn màn hình")),
+       h("span", {class:"cat"}, data.grade), h("h1", {style:"font-size:28px"}, data.title), frame);
 }
 
 async function adminView(){
@@ -207,6 +246,43 @@ async function adminView(){
           await sb.from("posts").delete().eq("id", p.id); loadList();
         }}, "Xóa")))));
   }
+  const gMsg = h("div", {class:"msg", "aria-live":"polite"});
+  const g = {
+    title: h("input", {id:"g-title", required:""}),
+    grade: h("select", {id:"g-grade"}, GRADES.map(x => h("option", {}, x))),
+    desc: h("input", {id:"g-desc"}),
+    file: h("input", {type:"file", accept:".html,.htm,text/html", id:"g-file"})
+  };
+  const gList = h("div", {class:"list"});
+  async function saveGame(e){
+    e.preventDefault();
+    const file = g.file.files[0];
+    if (!file) { gMsg.className = "msg err"; gMsg.textContent = "Bạn chưa chọn file HTML."; return; }
+    if (file.size > 5 * 1024 * 1024) { gMsg.className = "msg err"; gMsg.textContent = "File quá lớn (tối đa 5 MB)."; return; }
+    gMsg.className = "msg"; gMsg.textContent = "Đang đăng...";
+    const html = await file.text();
+    const res = await sb.from("games").insert({ title:g.title.value, grade:g.grade.value, description:g.desc.value, html:html });
+    if (res.error) { gMsg.className = "msg err"; gMsg.textContent = "Không đăng được: " + res.error.message; return; }
+    gMsg.textContent = "Đã đăng trò chơi."; gForm.reset(); loadGames();
+  }
+  async function loadGames(){
+    const { data } = await sb.from("games").select("id,title,grade").order("created_at", {ascending:false});
+    gList.replaceChildren(...(data || []).map(x => h("div", {class:"item"},
+      h("span", {}, x.title, h("span", {class:"meta"}, " (" + x.grade + ")")),
+      h("button", {class:"btn del", type:"button", onclick: async () => {
+        if (!confirm("Xóa \"" + x.title + "\"?")) return;
+        await sb.from("games").delete().eq("id", x.id); loadGames();
+      }}, "Xóa"))));
+  }
+  const gForm = h("form", {onsubmit: saveGame, style:"border:0;padding:0;max-width:none"},
+    h("label", {}, "Tên trò chơi hoặc bài tập", g.title),
+    h("label", {}, "Dành cho lớp", g.grade),
+    h("label", {}, "Mô tả ngắn", g.desc),
+    h("label", {}, "File HTML (tối đa 5 MB)", g.file),
+    h("div", {class:"row"}, h("button", {class:"btn", type:"submit"}, "Đăng trò chơi")));
+  const gamesPanel = h("div", {class:"panel", style:"margin-top:24px"},
+    h("h2", {}, "Trò chơi và bài tập HTML"), gForm, gMsg,
+    h("h2", {style:"margin-top:12px;font-size:18px"}, "Đã đăng"), gList);
   const setMsg = h("div", {class:"msg", "aria-live":"polite"});
   async function saveSetting(key, input){
     const file = input.files[0];
@@ -243,9 +319,10 @@ async function adminView(){
   show(h("div", {class:"row", style:"justify-content:space-between;margin-bottom:16px"},
           h("h1", {style:"margin:0"}, "Quản trị"),
           h("button", {class:"btn alt", onclick: async () => { await sb.auth.signOut(); route(); }}, "Đăng xuất")),
-       form, settingsPanel,
+       form, gamesPanel, settingsPanel,
        h("div", {class:"panel", style:"margin-top:24px;max-width:none"}, h("h2", {}, "Bài viết đã đăng"), list));
   loadList();
+  loadGames();
 }
 function loginView(){
   const msg = h("div", {class:"msg err", "aria-live":"polite"});
