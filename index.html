@@ -9,7 +9,7 @@
 :root{--blue:#1F4E8C;--dark:#1B2A41;--cream:#FFFBF2;--line:#E6DFCF;--muted:#3B4A63;--yellow:#FFC93C}
 *{box-sizing:border-box}
 body{margin:0;font-family:'Be Vietnam Pro',sans-serif;background-color:var(--cream);background-image:linear-gradient(rgba(255,251,242,.85),rgba(255,251,242,.85)),url("background.jpg");background-size:cover;background-position:center;background-attachment:fixed;color:var(--dark);line-height:1.6}
-header.has-banner .wrap{padding-top:48px;padding-bottom:48px}
+.banner{display:none;width:100%;aspect-ratio:6/1;min-height:110px;object-fit:cover;object-position:center}
 .logo{height:56px;width:auto;display:block}
 .brandrow{display:flex;align-items:center;gap:14px}
 a{color:var(--blue)}
@@ -53,11 +53,12 @@ footer{background:var(--dark);color:#fff;padding:24px 0;font-size:14px}
 </head>
 <body>
 <header><div class="wrap">
-<div class="brandrow"><img class="logo" src="logo.png" alt="Logo Trường Tiểu học A Chi Lăng" onerror="this.style.display='none'"><div><div class="brand">TRƯỜNG TIỂU HỌC CHI LĂNG</div><div class="sub">Cổng thông tin hoạt động nhà trường</div></div></div>
+<div class="brandrow"><img class="logo" src="logo.png" alt="Logo Trường Tiểu học Chi Lăng" onerror="this.style.display='none'"><div><div class="brand">TRƯỜNG TIỂU HỌC CHI LĂNG</div><div class="sub">Cổng thông tin hoạt động nhà trường</div></div></div>
 <nav><a href="#">Trang chủ</a><a href="#admin">Quản trị</a></nav>
 </div></header>
+<img id="banner" class="banner" alt="Ảnh Trường Tiểu học Chi Lăng">
 <main><div class="wrap" id="app"></div></main>
-<footer><div class="wrap">TRƯỜNG TIỂU HỌC CHI LĂNG, AN GIANG</div></footer>
+<footer><div class="wrap">TRƯỜNG TIỂU HỌC CHI LĂNG, An Giang</div></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -87,12 +88,7 @@ async function applySettings(){
   const s = {};
   (data || []).forEach(r => { s[r.key] = r.value; });
   if (s.logo) { const l = document.querySelector(".logo"); l.src = s.logo; l.style.display = ""; }
-  if (s.banner) {
-    const hd = document.querySelector("header");
-    hd.style.backgroundImage = 'linear-gradient(rgba(15,47,92,.72),rgba(15,47,92,.72)),url("' + s.banner + '")';
-    hd.style.backgroundSize = "cover"; hd.style.backgroundPosition = "center";
-    hd.classList.add("has-banner");
-  }
+  if (s.banner) { const b = document.getElementById("banner"); b.src = s.banner; b.style.display = "block"; }
   if (s.background) document.body.style.backgroundImage =
     'linear-gradient(rgba(255,251,242,.85),rgba(255,251,242,.85)),url("' + s.background + '")';
 }
