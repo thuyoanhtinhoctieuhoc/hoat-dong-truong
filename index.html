@@ -52,6 +52,11 @@ h2{font-size:22px;margin:0 0 12px}
 .post{max-width:760px}
 .post img{max-width:100%;border-radius:12px}
 .post p{font-size:17px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:16px 0}
+.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block}
+.gal a:only-child img{aspect-ratio:auto;max-height:480px;object-fit:contain;background:#F2F5FA}
+.gal:has(a:only-child){grid-template-columns:1fr}
+.docs{margin-top:24px}
 .state{text-align:center;padding:44px 20px;border:2px dashed #C5D3EA;border-radius:16px;background:#F7FAFF;color:var(--muted)}
 .state .ico{color:var(--navy);opacity:.75;margin-bottom:6px}
 .state h2{color:var(--navy);margin:6px 0}
@@ -226,8 +231,9 @@ function skeleton(n){
     h("div", { class: "card sk" }, h("div", { class: "ph" }),
       h("div", { class: "b" }, h("div", { class: "sk-l" }), h("div", { class: "sk-l s" }), h("div", { class: "sk-l" })))));
 }
+function postImages(p){ return (p.images && p.images.length) ? p.images : (p.image_url ? [p.image_url] : []); }
 function card(p){
-  const img = h("img", { class: "thumb", src: p.image_url || NO_IMG, alt: "", loading: "lazy" });
+  const img = h("img", { class: "thumb", src: postImages(p)[0] || NO_IMG, alt: "", loading: "lazy" });
   img.onerror = () => { img.onerror = null; img.src = NO_IMG; };
   return h("article", { class: "card" }, img,
     h("div", { class: "b" },
@@ -278,14 +284,21 @@ async function postView(id){
     [h("a", { class: "btn", href: "#" }, "Về trang chủ")], e.message)); }
   if (!data) return show(stateBox(ICON_DOC, "Không tìm thấy bài viết", "Bài viết có thể đã được xóa hoặc đường dẫn chưa đúng.",
     [h("a", { class: "btn", href: "#" }, "Về trang chủ")]));
-  const img = data.image_url ? h("img", { src: data.image_url, alt: "" }) : null;
-  if (img) img.onerror = () => { img.style.display = "none"; };
+  const imgs = postImages(data);
+  const gallery = imgs.length ? h("div", { class: "gal" }, imgs.map(u => {
+    const im = h("img", { src: u, alt: "", loading: "lazy" });
+    im.onerror = () => { im.style.display = "none"; };
+    return h("a", { href: u, target: "_blank", rel: "noopener" }, im);
+  })) : null;
+  const docs = (data.files && data.files.length) ? h("div", { class: "docs" }, h("h2", {}, "Tài liệu đính kèm"),
+    data.files.map(x => h("a", { class: "btn alt", href: x.url, target: "_blank", rel: "noopener", style: "margin:0 8px 8px 0" }, x.name))) : null;
   show(h("div", { class: "post" },
     h("a", { href: "#" }, "Về trang chủ"),
     h("div", { class: "mrow", style: "margin-top:18px" }, h("span", { class: "cat" }, data.category), h("span", { class: "meta" }, fmt(data.published_at))),
     h("h1", { style: "margin-top:8px" }, data.title),
-    img,
-    (data.content || data.summary || "").split("\n").filter(Boolean).map(t => h("p", {}, t))));
+    gallery,
+    (data.content || data.summary || "").split("\n").filter(Boolean).map(t => h("p", {}, t)),
+    docs));
 }
 
 const GRADES = ["Lớp 1","Lớp 2","Lớp 3","Lớp 4","Lớp 5","Chung"];
@@ -337,8 +350,24 @@ async function adminView(){
     date: h("input", {type:"date", id:"f-date", required:""}),
     summary: h("textarea", {rows:"2", id:"f-sum"}),
     content: h("textarea", {rows:"8", id:"f-con"}),
-    file: h("input", {type:"file", accept:"image/*", id:"f-img"})
+    file: h("input", {type:"file", accept:"image/*", multiple:"", id:"f-img"}),
+    docs: h("input", {type:"file", accept:".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document", multiple:"", id:"f-doc"})
   };
+  let keepImgs = [], keepFiles = [];
+  const attach = h("div", {class:"list"});
+  function renderAttach(){
+    attach.replaceChildren(
+      ...keepImgs.map((u, i) => h("div", {class:"item"}, h("img", {src:u, alt:"", style:"height:48px;border-radius:6px"}),
+        h("button", {class:"btn del", type:"button", onclick: () => { keepImgs.splice(i, 1); renderAttach(); }}, "Bỏ ảnh"))),
+      ...keepFiles.map((x, i) => h("div", {class:"item"}, h("span", {}, x.name),
+        h("button", {class:"btn del", type:"button", onclick: () => { keepFiles.splice(i, 1); renderAttach(); }}, "Bỏ file"))));
+  }
+  async function uploadOne(file, folder){
+    const path = folder + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + "-" + file.name.replace(/[^\w.-]/g, "_");
+    const r = await sb.storage.from("images").upload(path, file);
+    if (r.error) throw new Error(file.name + ": " + r.error.message);
+    return sb.storage.from("images").getPublicUrl(path).data.publicUrl;
+  }
   f.date.value = new Date().toISOString().slice(0,10);
   const heading = h("h2", {}, "Viết bài mới");
   const list = h("div", {class:"list"});
@@ -349,7 +378,9 @@ async function adminView(){
     h("label", {}, "Ngày đăng", f.date),
     h("label", {}, "Tóm tắt", f.summary),
     h("label", {}, "Nội dung (xuống dòng để tách đoạn)", f.content),
-    h("label", {}, "Ảnh minh họa (không bắt buộc)", f.file),
+    h("label", {}, "Hình ảnh (chọn được nhiều ảnh, ảnh đầu tiên làm ảnh bìa)", f.file),
+    h("label", {}, "Tài liệu đính kèm Word hoặc PDF (chọn được nhiều file, mỗi file tối đa 20 MB)", f.docs),
+    attach,
     h("div", {class:"row"},
       h("button", {class:"btn", type:"submit"}, "Đăng bài"),
       h("button", {class:"btn alt", type:"button", onclick: reset}, "Làm mới biểu mẫu")),
@@ -359,13 +390,16 @@ async function adminView(){
     msg.className = "msg"; msg.textContent = "Đang lưu...";
     const row = { title:f.title.value, category:f.cat.value, published_at:f.date.value,
                   summary:f.summary.value, content:f.content.value };
-    const file = f.file.files[0];
-    if (file) {
-      const path = Date.now() + "-" + file.name.replace(/[^\w.-]/g, "_");
-      const up = await sb.storage.from("images").upload(path, file);
-      if (up.error) { msg.className = "msg err"; msg.textContent = "Không tải được ảnh: " + up.error.message; return; }
-      row.image_url = sb.storage.from("images").getPublicUrl(path).data.publicUrl;
-    }
+    const pics = Array.from(f.file.files), docs = Array.from(f.docs.files);
+    if (pics.some(x => x.size > 5 * 1024 * 1024)) { msg.className = "msg err"; msg.textContent = "Mỗi ảnh tối đa 5 MB."; return; }
+    if (docs.some(x => x.size > 20 * 1024 * 1024)) { msg.className = "msg err"; msg.textContent = "Mỗi file tài liệu tối đa 20 MB."; return; }
+    try {
+      const images = keepImgs.slice(), files = keepFiles.slice();
+      for (let i = 0; i < pics.length; i++) { msg.textContent = "Đang tải ảnh " + (i + 1) + "/" + pics.length + "..."; images.push(await uploadOne(pics[i], "anh")); }
+      for (let i = 0; i < docs.length; i++) { msg.textContent = "Đang tải tài liệu " + (i + 1) + "/" + docs.length + "..."; files.push({ name: docs[i].name, url: await uploadOne(docs[i], "tai-lieu") }); }
+      row.images = images; row.files = files; row.image_url = images[0] || null;
+    } catch (err) { msg.className = "msg err"; msg.textContent = "Không tải được tệp: " + err.message; return; }
+    msg.textContent = "Đang lưu...";
     const res = editing ? await sb.from("posts").update(row).eq("id", editing) : await sb.from("posts").insert(row);
     if (res.error) { msg.className = "msg err"; msg.textContent = "Lưu không thành công: " + res.error.message; return; }
     msg.textContent = editing ? "Đã lưu thay đổi." : "Đã đăng bài.";
@@ -373,6 +407,7 @@ async function adminView(){
   }
   function reset(keep){
     editing = null; form.reset(); f.date.value = new Date().toISOString().slice(0,10);
+    keepImgs = []; keepFiles = []; renderAttach();
     heading.textContent = "Viết bài mới"; if (keep !== true) msg.textContent = "";
   }
   async function loadList(){
@@ -383,7 +418,8 @@ async function adminView(){
         h("button", {class:"btn alt", onclick: () => {
           editing = p.id; heading.textContent = "Sửa bài viết";
           f.title.value = p.title; f.cat.value = p.category; f.date.value = p.published_at;
-          f.summary.value = p.summary || ""; f.content.value = p.content || ""; window.scrollTo(0,0);
+          f.summary.value = p.summary || ""; f.content.value = p.content || "";
+          keepImgs = postImages(p).slice(); keepFiles = (p.files || []).slice(); renderAttach(); window.scrollTo(0,0);
         }}, "Sửa"),
         h("button", {class:"btn del", onclick: async () => {
           if (!confirm("Xóa bài \"" + p.title + "\"?")) return;
